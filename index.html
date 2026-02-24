@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小诗人唐诗 300 首背诵助手</title>
+    <style>
+        :root {
+            --bg: #f5f6fa;
+            --primary-text: #2f3640;
+            --unlearned: #dcdde1;
+            --learning: #fbc531;
+            --learned: #4cd137;
+        }
+
+        body {
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background-color: var(--bg);
+            color: var(--primary-text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container { width: 100%; max-width: 900px; }
+
+        header { text-align: center; margin-bottom: 30px; }
+
+        /* 统计看板 */
+        .dashboard {
+            background: white;
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            width: 100%;
+            box-sizing: border-box;
+            margin-bottom: 25px;
+            position: sticky;
+            top: 10px;
+            z-index: 100;
+        }
+
+        .progress-info { display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: bold; }
+        .progress-bar { height: 12px; background: #eee; border-radius: 6px; overflow: hidden; }
+        #bar-fill { height: 100%; background: var(--learned); width: 0%; transition: width 0.6s ease; }
+
+        .search-bar {
+            width: 100%; padding: 12px 20px; border-radius: 25px;
+            border: 2px solid #ddd; margin-bottom: 20px; box-sizing: border-box;
+            outline: none; font-size: 1rem;
+        }
+
+        /* 类别标题 */
+        .category-header {
+            background: #2f3640; color: white; padding: 8px 15px;
+            border-radius: 8px; margin: 30px 0 15px 0; font-size: 1.1rem;
+        }
+
+        /* 诗歌卡片网格 */
+        .poem-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 15px;
+        }
+
+        .poem-card {
+            background: white; padding: 15px; border-radius: 12px;
+            text-align: center; cursor: pointer; transition: all 0.2s;
+            border: 2px solid transparent; box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            display: flex; flex-direction: column; justify-content: center; min-height: 100px;
+        }
+
+        .status-0 { border-color: var(--unlearned); }
+        .status-1 { border-color: var(--learning); background: #fffdf2; }
+        .status-2 { border-color: var(--learned); background: #f6fff5; }
+
+        .poem-card:active { transform: scale(0.95); }
+
+        .name { font-weight: bold; font-size: 1.1rem; margin-bottom: 4px; display: block; }
+        .author { font-size: 0.85rem; color: #7f8c8d; margin-bottom: 8px; display: block; }
+        .date-label { font-size: 0.7rem; color: #95a5a6; border-top: 1px solid #eee; pt: 5px; margin-top: 5px;}
+
+        .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 10px; color: white; display: inline-block; }
+        .badge-0 { background: #bdc3c7; }
+        .badge-1 { background: var(--learning); }
+        .badge-2 { background: var(--learned); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>🌟 唐诗背诵进度记录</h1>
+        <p>好记性不如勤记录，每天进步一点点</p>
+    </header>
+
+    <div class="dashboard">
+        <div class="progress-info">
+            <span>总背诵进度</span>
+            <span><span id="learned-total">0</span> / 300</span>
+        </div>
+        <div class="progress-bar"><div id="bar-fill"></div></div>
+    </div>
+
+    <input type="text" id="search" class="search-bar" placeholder="🔍 搜索诗名、作者、时间或拼音首字母...">
+
+    <div id="list-container"></div>
+</div>
+
+<script>
+    // 1. 诗歌原始数据（这里列出示例，可以按照此格式扩充至300首）
+    const rawData = [
+       { name: "八阵图", author: "杜甫", pinyin: "Ba Zhen Tu", type: "五言绝句" },
+    { name: "春晓", author: "孟浩然", pinyin: "Chun Xiao", type: "五言绝句" },
+    { name: "春怨", author: "金昌绪", pinyin: "Chun Yuan", type: "五言绝句" },
+    { name: "登鹳雀楼", author: "王之涣", pinyin: "Deng Guan Que Lou", type: "五言绝句" },
+    { name: "登乐游原", author: "李商隐", pinyin: "Deng Le You Yuan", type: "五言绝句" },
+    { name: "哥舒歌", author: "西鄙人", pinyin: "Ge Shu Ge", type: "五言绝句" },
+    { name: "何满子", author: "张祜", pinyin: "He Man Zi", type: "五言绝句" },
+    { name: "江雪", author: "柳宗元", pinyin: "Jiang Xue", type: "五言绝句" },
+    { name: "静夜思", author: "李白", pinyin: "Jing Ye Si", type: "五言绝句" },
+    { name: "鹿柴", author: "王维", pinyin: "Lu Zhai", type: "五言绝句" },
+    { name: "悯农·其二", author: "李绅", pinyin: "Min Nong", type: "五言绝句" },
+    { name: "秋夜寄丘员外", author: "韦应物", pinyin: "Qiu Ye Ji Qiu Yuan Wai", type: "五言绝句" },
+    { name: "塞下曲·其一", author: "卢纶", pinyin: "Sai Xia Qu", type: "五言绝句" },
+    { name: "塞下曲·其二", author: "卢纶", pinyin: "Sai Xia Qu", type: "五言绝句" },
+    { name: "塞下曲·其三", author: "卢纶", pinyin: "Sai Xia Qu", type: "五言绝句" },
+    { name: "塞下曲·其四", author: "卢纶", pinyin: "Sai Xia Qu", type: "五言绝句" },
+    { name: "山中", author: "王勃", pinyin: "Shan Zhong", type: "五言绝句" },
+    { name: "山中送别", author: "王维", pinyin: "Shan Zhong Song Bie", type: "五言绝句" },
+    { name: "送崔九", author: "裴迪", pinyin: "Song Cui Jiu", type: "五言绝句" },
+    { name: "送灵澈", author: "刘长卿", pinyin: "Song Ling Che", type: "五言绝句" },
+    { name: "送上人", author: "刘长卿", pinyin: "Song Shang Ren", type: "五言绝句" },
+    { name: "听弹琴", author: "刘长卿", pinyin: "Ting Tan Qin", type: "五言绝句" },
+    { name: "听筝", author: "李端", pinyin: "Ting Zheng", type: "五言绝句" },
+    { name: "相思", author: "王维", pinyin: "Xiang Si", type: "五言绝句" },
+    { name: "新嫁娘词", author: "王建", pinyin: "Xin Jia Niang Ci", type: "五言绝句" },
+    { name: "寻隐者不遇", author: "贾岛", pinyin: "Xun Yin Zhe Bu Yu", type: "五言绝句" },
+    { name: "玉台体", author: "权德舆", pinyin: "Yu Tai Ti", type: "五言绝句" },
+    { name: "玉阶怨", author: "李白", pinyin: "Yu Jie Yuan", type: "五言绝句" },
+    { name: "怨情", author: "李白", pinyin: "Yuan Qing", type: "五言绝句" },
+    { name: "杂诗", author: "王维", pinyin: "Za Shi", type: "五言绝句" },
+    { name: "竹里馆", author: "王维", pinyin: "Zhu Li Guan", type: "五言绝句" },
+    { name: "终南望馀雪", author: "祖咏", pinyin: "Zhong Nan Wang Yu Xue", type: "五言绝句" },
+
+    // --- 七言律诗 (共48首，按拼音排序) ---
+    { name: "白雪歌送武判官归京", author: "岑参", pinyin: "Bai Xue Ge Song Wu Pan Guan Gui Jing", type: "七言律诗" },
+    { name: "春思", author: "皇甫冉", pinyin: "Chun Si", type: "七言律诗" },
+    { name: "春雨", author: "李商隐", pinyin: "Chun Yu", type: "七言律诗" },
+    { name: "筹笔驿", author: "李商隐", pinyin: "Chou Bi Yi", type: "七言律诗" },
+    { name: "登高", author: "杜甫", pinyin: "Deng Gao", type: "七言律诗" },
+    { name: "登金陵凤凰台", author: "李白", pinyin: "Deng Jin Ling Feng Huang Tai", type: "七言律诗" },
+    { name: "登楼", author: "杜甫", pinyin: "Deng Lou", type: "七言律诗" },
+    { name: "奉和圣制从蓬莱向兴庆阁道中留春雨中春望之作应制", author: "王维", pinyin: "Feng He Sheng Zhi", type: "七言律诗" },
+    { name: "奉和中书舍人贾至早朝大明宫", author: "岑参", pinyin: "Feng He Zhong Shu She Ren", type: "七言律诗" },
+    { name: "宫词", author: "薛逢", pinyin: "Gong Ci", type: "七言律诗" },
+    { name: "古柏行", author: "杜甫", pinyin: "Gu Bai Xing", type: "七言律诗" },
+    { name: "和贾至舍人早朝大明宫之作", author: "王维", pinyin: "He Jia Zhi She Ren", type: "七言律诗" },
+    { name: "积雨辋川庄作", author: "王维", pinyin: "Ji Yu Wang Chuan Zhuang Zuo", type: "七言律诗" },
+    { name: "寄李儋元锡", author: "韦应物", pinyin: "Ji Li Dan Yuan Xi", type: "七言律诗" },
+    { name: "江州重别薛六柳八二员外", author: "刘长卿", pinyin: "Jiang Zhou Zhong Bie", type: "七言律诗" },
+    { name: "锦瑟", author: "李商隐", pinyin: "Jin Se", type: "七言律诗" },
+    { name: "九日登望仙台呈刘明府", author: "崔曙", pinyin: "Jiu Ri Deng Wang Xian Tai", type: "七言律诗" },
+    { name: "客至", author: "杜甫", pinyin: "Ke Zhi", type: "七言律诗" },
+    { name: "丽人行", author: "杜甫", pinyin: "Li Ren Xing", type: "七言律诗" },
+    { name: "利州南渡", author: "温庭筠", pinyin: "Li Zhou Nan Du", type: "七言律诗" },
+    { name: "贫女", author: "秦韬玉", pinyin: "Pin Nv", type: "七言律诗" },
+    { name: "遣悲怀·其一", author: "元稹", pinyin: "Qian Bei Huai", type: "七言律诗" },
+    { name: "遣悲怀·其二", author: "元稹", pinyin: "Qian Bei Huai", type: "七言律诗" },
+    { name: "遣悲怀·其三", author: "元稹", pinyin: "Qian Bei Huai", type: "七言律诗" },
+    { name: "青溪", author: "王维", pinyin: "Qing Xi", type: "七言律诗" },
+    { name: "秋兴八首·其一", author: "杜甫", pinyin: "Qiu Xing", type: "七言律诗" },
+    { name: "秋兴八首·其二", author: "杜甫", pinyin: "Qiu Xing", type: "七言律诗" },
+    { name: "秋兴八首·其三", author: "杜甫", pinyin: "Qiu Xing", type: "七言律诗" },
+    { name: "秋兴八首·其四", author: "杜甫", pinyin: "Qiu Xing", type: "七言律诗" },
+    { name: "秋兴八首·其五", author: "杜甫", pinyin: "Qiu Xing", type: "七言律诗" },
+    { name: "秋兴八首·其六", author: "杜甫", pinyin: "Qiu Xing", type: "七言律诗" },
+    { name: "秋兴八首·其七", author: "杜甫", pinyin: "Qiu Xing", type: "七言律诗" },
+    { name: "秋兴八首·其八", author: "杜甫", pinyin: "Qiu Xing", type: "七言律诗" },
+    { name: "蜀相", author: "杜甫", pinyin: "Shu Xiang", type: "七言律诗" },
+    { name: "送李少府贬峡中王少府贬长沙", author: "高适", pinyin: "Song Li Shao Fu", type: "七言律诗" },
+    { name: "送魏万之京", author: "李颀", pinyin: "Song Wei Wan Zhi Jing", type: "七言律诗" },
+    { name: "苏武庙", author: "温庭筠", pinyin: "Su Wu Miao", type: "七言律诗" },
+    { name: "隋宫", author: "李商隐", pinyin: "Sui Gong", type: "七言律诗" },
+    { name: "同题仙游观", author: "韩翃", pinyin: "Tong Ti Xian You Guan", type: "七言律诗" },
+    { name: "望蓟门", author: "祖咏", pinyin: "Wang Ji Men", type: "七言律诗" },
+    { name: "无题·凤尾香罗薄几重", author: "李商隐", pinyin: "Wu Ti", type: "七言律诗" },
+    { name: "无题·来是空言去绝踪", author: "李商隐", pinyin: "Wu Ti", type: "七言律诗" },
+    { name: "无题·飒飒东风细雨来", author: "李商隐", pinyin: "Wu Ti", type: "七言律诗" },
+    { name: "无题·相见时难别亦难", author: "李商隐", pinyin: "Wu Ti", type: "七言律诗" },
+    { name: "无题·昨夜星辰昨夜风", author: "李商隐", pinyin: "Wu Ti", type: "七言律诗" },
+    { name: "行经华阴", author: "崔颢", pinyin: "Xing Jing Hua Yin", type: "七言律诗" },
+    { name: "野望", author: "杜甫", pinyin: "Ye Wang", type: "七言律诗" },
+    { name: "咏怀古迹·其一", author: "杜甫", pinyin: "Yong Huai Gu Ji", type: "七言律诗" },
+    { name: "咏怀古迹·其二", author: "杜甫", pinyin: "Yong Huai Gu Ji", type: "七言律诗" },
+    { name: "咏怀古迹·其三", author: "杜甫", pinyin: "Yong Huai Gu Ji", type: "七言律诗" },
+    { name: "咏怀古迹·其四", author: "杜甫", pinyin: "Yong Huai Gu Ji", type: "七言律诗" },
+    { name: "咏怀古迹·其五", author: "杜甫", pinyin: "Yong Huai Gu Ji", type: "七言律诗" },
+    { name: "早秋", author: "许浑", pinyin: "Zao Qiu", type: "七言律诗" },
+    { name: "赠郭给事", author: "王维", pinyin: "Zeng Guo Ji Shi", type: "七言律诗" },
+    { name: "赠阙下裴舍人", author: "钱起", pinyin: "Zeng Que Xia Pei She Ren", type: "七言律诗" },
+    { name: "长沙过贾谊宅", author: "刘长卿", pinyin: "Zhang Sha Guo Jia Yi Zhai", type: "七言律诗" },
+    { name: "自夏口至鹦鹉洲望岳阳寄元中丞", author: "刘长卿", pinyin: "Zi Xia Kou Zhi Ying Wu Zhou", type: "七言律诗" }
+        // ... 继续添加
+    ];
+
+    // 状态配置
+    const STATUS_MAP = ["未背诵", "练习中", "已背过"];
+    let userProgress = JSON.parse(localStorage.getItem('son_poem_v3')) || {};
+
+    function render() {
+        const container = document.getElementById('list-container');
+        const query = document.getElementById('search').value.toLowerCase();
+        container.innerHTML = '';
+
+        // 分类
+        const categories = ["五言绝句", "七言律诗", "其他"];
+        const groups = { "五言绝句": [], "七言律诗": [], "其他": [] };
+
+        // 过滤并分配到组
+        rawData.forEach(item => {
+            const progress = userProgress[item.name] || { status: 0, time: "" };
+            if (item.name.includes(query) || item.author.includes(query) || (progress.time && progress.time.includes(query))) {
+                const targetType = groups[item.type] ? item.type : "其他";
+                groups[targetType].push(item);
+            }
+        });
+
+        // 渲染每个组
+        categories.forEach(cat => {
+            if (groups[cat].length === 0) return;
+
+            // 分类内拼音排序
+            groups[cat].sort((a, b) => a.pinyin.localeCompare(b.pinyin));
+
+            const catHeader = document.createElement('div');
+            catHeader.className = 'category-header';
+            catHeader.innerText = cat;
+            container.appendChild(catHeader);
+
+            const grid = document.createElement('div');
+            grid.className = 'poem-grid';
+
+            groups[cat].forEach(poem => {
+                const data = userProgress[poem.name] || { status: 0, time: "" };
+                const card = document.createElement('div');
+                card.className = `poem-card status-${data.status}`;
+                card.onclick = () => updatePoem(poem.name);
+
+                card.innerHTML = `
+                    <span class="name">${poem.name}</span>
+                    <span class="author">${poem.author}</span>
+                    <div class="badge badge-${data.status}">${STATUS_MAP[data.status]}</div>
+                    ${data.time ? `<div class="date-label">🗓️ ${data.time}</div>` : ''}
+                `;
+                grid.appendChild(card);
+            });
+            container.appendChild(grid);
+        });
+
+        updateStats();
+    }
+
+    function updatePoem(name) {
+        let current = userProgress[name] || { status: 0, time: "" };
+        let nextStatus = (current.status + 1) % 3;
+        
+        let newTime = "";
+        if (nextStatus === 2) {
+            const now = new Date();
+            newTime = `${now.getFullYear()}年${now.getMonth() + 1}月`;
+        } else if (nextStatus === 1) {
+            newTime = ""; // 练习中不记时间或保留旧时间，这里设为清空
+        }
+
+        userProgress[name] = { status: nextStatus, time: newTime };
+        localStorage.setItem('son_poem_v3', JSON.stringify(userProgress));
+        render();
+    }
+
+    function updateStats() {
+        const totalNum = 300; // 设定目标为300
+        const learnedNum = Object.values(userProgress).filter(v => v.status === 2).length;
+        document.getElementById('learned-total').innerText = learnedNum;
+        document.getElementById('bar-fill').style.width = (learnedNum / totalNum * 100) + '%';
+    }
+
+    document.getElementById('search').addEventListener('input', render);
+    
+    // 首次运行
+    render();
+</script>
+
+</body>
+</html>
